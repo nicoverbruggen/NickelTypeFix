@@ -39,6 +39,9 @@ Fixes:
 - Slow page turns in books that embed their own fonts, because every letter was rasterized again
   on each page; embedded fonts are set up like installed fonts so their letters stay cached.
 
+- Footnote and dictionary popups getting slower the more of them you open, because the reader
+  registered the same font again each time; a font that is already registered is skipped.
+
 ## Config (KOBOeReader/.adds/nickel-type-fix/config) — auto-created on first boot
 
 - ntf_enabled:1            master switch; 0 = do nothing
@@ -59,6 +62,7 @@ Fixes:
 - ntf_fast_epub_delivery:1 deliver local EPUB chunks without the fixed 100 ms pause; callbacks stay queued
 - ntf_smallcaps:1          use the reading font's own small caps for font-variant: small-caps (needs optimizeLegibility)
 - ntf_embedded_glyph_cache:1 keep the letters of book-embedded fonts cached between page turns
+- ntf_font_load_once:1     skip registering a font the reader has already registered (firmware 4.32.19501+)
 - ntf_more_spacing:0       replace Kobo's 15 line-spacing choices with 24 closer ones (0.80 to 1.50)
 - ntf_log:0                verbose per-fix log to nickel-type-fix.log; off by default
 

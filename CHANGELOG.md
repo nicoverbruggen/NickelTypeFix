@@ -9,6 +9,7 @@
 ### Improved
 
 - Page turns are faster in books that embed their own fonts. Their letters stay cached between pages instead of being rasterized again on every paint. Set `ntf_embedded_glyph_cache:0` to disable it.
+- Footnote and dictionary popups no longer get slower with each popup opened since boot. The reader no longer registers a font that is already registered, for popups or for chapters with a non-default reading font. Needs firmware 4.32.19501 or later. Set `ntf_font_load_once:0` to disable it.
 
 ## v1.0
 
