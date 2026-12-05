@@ -26,7 +26,7 @@ Run `test/detour/check.sh` on Linux, including inside the build container. It ch
 
 ## Rendering regression tests
 
-Run `test/rendering/check.sh` with Podman or Docker. CI uses the same command. It builds the tests against pinned ARM Qt 5.2.1 and runs both shapers under QEMU, checking the dropdown preview, cache replay, line preparation, small-caps rendering, and detour installation. It also checks EPUB delivery callbacks and cancellation. The image fetches checksummed public dependencies on its first build; test execution needs no network or device files. See [coverage and runtime details](test/rendering/README.md).
+Run `test/rendering/check.sh` with Podman or Docker. CI uses the same command. It builds the tests against pinned ARM Qt 5.2.1 and runs both shapers under QEMU, checking the dropdown preview, cache replay, line preparation, small-caps rendering, embedded-font glyph caching, and detour installation. It also checks EPUB delivery callbacks and cancellation. The image fetches checksummed public dependencies on its first build; test execution needs no network or device files. See [coverage and runtime details](test/rendering/README.md).
 
 ## Log rotation tests
 

@@ -4,6 +4,7 @@ _ntf_addApplicationFont
 _ntf_adjustFontFamily
 _ntf_cwv_setViewportSize
 _ntf_cwv_setWritingDirection
+_ntf_ftInitFromData
 _ntf_kbrb_loadFinished
 _ntf_kbrb_startChapterLoad
 _ntf_kepubReaderCtor
@@ -40,6 +41,7 @@ _ZN12QWebSettings20setUserStyleSheetUrlERK4QUrl
 _ZN13CustomWebView15setViewportSizeE5QSize
 _ZN13CustomWebView19setWritingDirectionE16WritingDirection
 _ZN13QFontDatabase18addApplicationFontERK7QString
+_ZN13QFontEngineFT4initEN11QFontEngine6FaceIdEbNS0_11GlyphFormatERK10QByteArray
 _ZN15KepubBookReader12addCssToHtmlE7QString
 _ZN15KepubBookReader12pageStyleCssEb
 _ZN15KepubBookReaderC1EP11PluginStateP7QWidget
@@ -73,6 +75,7 @@ libQtWebKit.so.4
 ntf_center_images = '1'
 ntf_cpsp_fix = '1'
 ntf_dropcap_fix = '1'
+ntf_embedded_glyph_cache = '1'
 ntf_enabled = '1'
 ntf_fast_epub_delivery = '1'
 ntf_fast_shaping = '1'
@@ -94,6 +97,7 @@ ntf_vertfix = '1'
 ntf_center_images = '1'
 ntf_cpsp_fix = '1'
 ntf_dropcap_fix = '1'
+ntf_embedded_glyph_cache = '1'
 ntf_enabled = '1'
 ntf_fast_epub_delivery = '1'
 ntf_fast_shaping = '1'
@@ -115,5 +119,5 @@ ntf_vertfix = '1'
 none
 
 [long string literals]
-count  332
-sha256 3379a52271811f1986147cb3ec66d376f44adf2a2ea402486446774e1676f2fa
+count  342
+sha256 ed43a4b26cf87478d500f84cf036956b1677a657f012c62893edda773f19eaa9

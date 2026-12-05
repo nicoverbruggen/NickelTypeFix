@@ -6,6 +6,10 @@
 
 - Unrelated worker-thread timers no longer trigger the EPUB delivery thread warning. Matching EPUB timers on the wrong thread still warn and retain their original delay.
 
+### Improved
+
+- Page turns are faster in books that embed their own fonts. Their letters stay cached between pages instead of being rasterized again on every paint. Set `ntf_embedded_glyph_cache:0` to disable it.
+
 ## v1.0
 
 ### Fixed

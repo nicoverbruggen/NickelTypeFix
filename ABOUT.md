@@ -4,7 +4,7 @@
 
 NickelTypeFix corrects defects in Kobo's Qt 5.2 / QtWebKit / Monotype iType reader stack (firmware 4.x): most in text rendering, some in how fast a chapter opens. Each fix has its own configuration switch and checks its required targets. Some fixes share hooks or detours, so a missing target can disable several features. Passing these checks does not prove correct behavior for every font, book, or firmware.
 
-Fixes 1, 2, and 6 through 9 are **PLT hooks** (via NickelHook: it patches a library's `R_ARM_JUMP_SLOT` GOT entries, so it can intercept a *cross-library call* to an exported symbol). The justification fixes 3 and 4 and the letter-spacing fix 5 target functions that are **stripped/inlined** in the shipped binaries, leaving no symbol to hook, so they are applied as **in-memory byte patches** at startup (see [In-memory patching](#in-memory-patching)). Fixes 10 and 11 use a third technique: a short script run in the book's own frame, through the reader's own entry point for that (see [Script in the book's frame](#script-in-the-books-frame)). Nothing is written to any device library on disk; every change is made in the process's memory at boot and is gone when the mod is removed. This is interoperability bugfixing: no Kobo, Qt, or Monotype code is redistributed.
+Fixes 1, 2, 6 through 9 and 16 are **PLT hooks** (via NickelHook: it patches a library's `R_ARM_JUMP_SLOT` GOT entries, so it can intercept a *cross-library call* to an exported symbol). The justification fixes 3 and 4 and the letter-spacing fix 5 target functions that are **stripped/inlined** in the shipped binaries, leaving no symbol to hook, so they are applied as **in-memory byte patches** at startup (see [In-memory patching](#in-memory-patching)). Fixes 10 and 11 use a third technique: a short script run in the book's own frame, through the reader's own entry point for that (see [Script in the book's frame](#script-in-the-books-frame)). Nothing is written to any device library on disk; every change is made in the process's memory at boot and is gone when the mod is removed. This is interoperability bugfixing: no Kobo, Qt, or Monotype code is redistributed.
 
 All addresses/offsets below are for the `4.6.2` WebKit/Qt build; the in-memory fixes locate their targets by **pattern**, not by absolute address, so they hold across firmware builds that keep the same instruction sequence.
 
@@ -41,6 +41,8 @@ If you're not a programmer, this section gives you the gist. The rest of the doc
 **Looking at the page before correcting it (Fixes 10 and 11).** Two of the problems can't be described as a styling rule, because the thing that has to be decided isn't written down anywhere in the page. Nothing marks a figure as "the one the author centred", or a letter as "a drop cap and not just an italic word". So for those two, the mod reads the chapter after the reader has laid it out and sets a style on the handful of elements it can identify. It uses the reader's own facility for running a script in a book, the one behind highlights and layout. It only reads the page and adjusts those elements. It adds nothing to the book, sends nothing anywhere, and never touches the book's files.
 
 **Small capitals that are really small capitals (Fix 14).** Some books set names or the first words of a chapter in small capitals. Kobo's reader makes those by shrinking ordinary capitals to 70%, which leaves them thin and cramped beside the text, even when the font has proper small capitals drawn for the job. The fix notices when the font has them and uses those instead, at their real size and with the font's own spacing between them. A font without small capitals is left exactly as before.
+
+**Books that bring their own fonts (Fix 16).** When a book embeds its own font, the reader keeps one stored copy of each letter, and measuring the text and drawing it keep replacing each other's copy. So it draws every letter from scratch on every page turn. The fix sets those fonts up the way it already sets up your installed fonts, so the letters are drawn once and reused.
 
 **How boot recovery works.** NickelHook renames the plugin out of its load path before installing hooks. After initialization succeeds, it starts a three-second timer to restore the filename. If Nickel exits before that restore, the plugin remains outside its load path on the next boot. A hang during initialization may require a forced restart. The failsafe does not detect errors after the filename is restored. Code patches affect memory, but the mod does write its own config, logs, and recovery markers to disk.
 
@@ -417,6 +419,45 @@ The existing chapter-start and load-finished hooks bound the window. Reader dest
 In an emulated Clara Colour 4.46.23836 test, four alternating repeated loads of the issue's 151,447-byte chapter used KF Charis Old Style, left alignment, `readingFontSize=32`, and `optimizeLegibility`. Measurements start when entering page 2, excluding the blank page. With a warm shaping cache, median load time fell from 846 ms to 528 ms when this fix, the line-preparation shortcut, and the bounded page-correction searches were enabled together. Median time before the main layout fell from 382 ms to 129 ms. The line rectangles, page-start and render-end hashes, and captured page-2 pixels matched across all eight runs. The line-preparation shortcut alone reduced median load time from 857 ms to 790 ms in a separate comparison.
 
 These measurements use instrumented firmware under emulation. They do not predict the same percentage improvement on hardware. The 100 ms intervals are fixed, and parsing can overlap part of each interval. The net saving depends on the book, current position, font, and device.
+
+## Fix 16 — Embedded fonts rasterized on every page · `ntf_embedded_glyph_cache`
+
+**The bug.** In a book that embeds its own body fonts, every page turn costs several times more CPU than the same page in an installed font, and the cost does not fall when the same page is drawn again. Text, highlights and anything else that repaints the page are affected. Books that use embedded fonts only for headings show little difference.
+
+**The cause.** The two kinds of font reach Kobo's FreeType engine through different calls in `libkobo.so`, Kobo's copy of Qt's `QBasicFontDatabase` and `QFontEngineFT`. An installed font gets its engine from `QBasicFontDatabase::fontEngine(fontDef, …)`, which calls `QFontEngineFT::init(faceId, antialias, Format_A8)`, or `Format_Mono` without antialiasing. WebKit loads an `@font-face` font as a `QRawFont` from the font's bytes, and that engine comes from `QBasicFontDatabase::fontEngine(fontData, …)`, which calls `init(faceId, true, Format_None, fontData)` (4.38.23852: `movs r3, #0` before the call at `0x26e0c`; installed fonts call it at `0x26b10`). This is stock Qt 5.2 behaviour, and the engine keeps that value as its `defaultFormat`.
+
+With `defaultFormat == Format_None`, two consumers of the glyph cache disagree:
+
+```
+paint:  lockedAlphaMapForGlyph(g, Format_None)  -> needs Format_A8      -> loadGlyph(g, A8)
+                                                                           rasterize, cache slot g
+shape:  recalcAdvances(glyphs)                  -> accepts only Format_Mono
+        cached g is A8                          -> loadGlyph(g, Mono, metrics only)
+                                                   replaces cache slot g
+next paint: cached g is Mono, no bitmap         -> rasterize again
+```
+
+`loadGlyph` keeps one cache entry per glyph and subpixel position, so each format replaces the other. `recalcAdvances` runs for every text run whenever WebKit measures or draws it, so every paint loads every glyph twice. A FreeType tracer on one page counted 706 metric loads and 706 bitmap loads on each repeated paint, and none with the fix. `cacheEnabled` is set throughout; the cache is used, it just never holds what the next caller needs. Installed fonts pass `Format_A8`, so `recalcAdvances` accepts the bitmaps the painter cached and neither reload happens.
+
+**The fix.** Hook libkobo's PLT call to `QFontEngineFT::init(FaceId, bool, GlyphFormat, const QByteArray &)` and pass `Format_A8` when an antialiased engine asks for `Format_None`. That is the format installed fonts already get through the same import, so they pass through unchanged, as do monochrome engines and any explicit format. `QRawFont::setPixelSize` clones the engine through `initFromFontEngine`, which copies `defaultFormat`, so the one call covers every size WebKit uses. `FaceId` is not trivially copyable, so the ABI passes it by address and the hook forwards that pointer unchanged.
+
+**Rendering.** The engine now measures with the same glyph loads it draws with, exactly as installed fonts do. With Fix 1 on (the default), every load is unhinted, so the advances do not change: the measured chapters below kept identical layouts and pixel-identical pages. With hinting kept (`ntf_no_hinting:0`, or a family in the allowlist), stock measured these fonts with monochrome-target hinting and drew them with normal hinting; the fix uses normal hinting for both, like installed fonts. In the fiction chapter below that shortened the chapter by 51 pixels over 76 pages and moved some glyphs by a pixel; the other two chapters were unchanged.
+
+**Measured** with Kobo's own libraries from 4.38.23852 (Libra 2) under qemu-user, `cortex-a9`. A harness loads one chapter through QtWebKit with the reader's stylesheet, paints six pages and repaints one page three times, and a TCG plugin counts guest instructions per paint. Median instructions per page paint, and milliseconds at 0.55 instructions per cycle and 996 MHz:
+
+| Chapter | Fix 1 on: stock | Fix 1 on: fixed | Fix 1 off: stock | Fix 1 off: fixed |
+|---|---|---|---|---|
+| Non-fiction, 54 pages, embedded body fonts | 143.4 M, 262 ms | 14.4 M, 26 ms | 142.1 M, 259 ms | 13.8 M, 25 ms |
+| Its index, 46 pages | 147.8 M, 270 ms | 11.7 M, 21 ms | 146.0 M, 267 ms | 11.4 M, 21 ms |
+| Fiction, 76 pages, embedded body fonts | 59.9 M, 109 ms | 13.4 M, 24 ms | 90.5 M, 165 ms | 12.8 M, 23 ms |
+
+For an IPC between 0.8 and 0.4, multiply the milliseconds by 0.69 to 1.38. A chapter set in an installed font paints in 14.8 M instructions either way. Across eight books with embedded fonts (Fix 1 off), the four that use them for body text went from 63–114 M to 14–30 M per paint and the four that use them only for headings were unchanged. Heap growth over eight chapter turns was the same with and without the fix. The columns above apply the fix with a preloaded shim and emulate Fix 1 with an `FT_Load_Glyph` shim. The built mod, loaded through NickelHook into the same harness with Kobo's real `libnickel` and every other fix on, gives the same result for the non-fiction chapter: 144.2 M with `ntf_embedded_glyph_cache:0` and 14.4 M with it on, with the same layout and an identical first page. These are emulated CPU counts, not hardware timings; e-ink refresh is not included.
+
+**Other fixes.** Fix 1 still sees every glyph load that remains, through its `FT_Load_Glyph` hook in the same library. Fix 12's NG rounding calls `recalcAdvances` once more per shaped item; for these fonts that call also reloaded every glyph before, and now reads the cache. Fixes 12 and 14 detour Qt's shaper and `QTextEngine::fontEngine`, which select engines but never create them, so they do not reach this call.
+
+**Safety.** The hook is an optional PLT hook on an exported symbol, checked by `nickelbench check-source` for libkobo on every firmware in its database (4.23.15505 to 4.46.23836); a missing symbol sits the fix out. There is no byte patch and no anchor. The rule changes one enum argument to the value Qt already uses for every installed antialiased font.
+
+**Tested** in the [ARM rendering suite](test/rendering/README.md), whose toolchain platform plugin makes the same two `init` calls through its PLT. The test defines that import in the test program, so the plugin's call reaches the production rule first. With either shaper and at three sizes, the stock engine reloads and replaces every distinct glyph on each repeated paint. The fixed engine reloads none and produces the same glyphs, positions and pixels as the same font installed.
 
 ## Optional 24-value line-spacing slider · `ntf_more_spacing`
 

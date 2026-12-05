@@ -57,6 +57,14 @@ The page-boundary fix leaves layouts alone when it cannot establish safe page bo
 
 The shaper switch affects text throughout Nickel and can change glyphs, spacing or line breaks. It includes compatibility repairs for the font dropdown and vertical glyphs. The cache preserves the selected shaper's output. See the [measurements and implementation](ABOUT.md#fix-12--slow-chapter-opening--ntf_fast_shaping) and [ARM rendering tests](test/rendering/README.md) for the checks behind these fixes.
 
+### Page turns
+
+| Problem | Fix | Number |
+| --- | --- | --: |
+| Books with embedded fonts rasterize every letter again on each page turn. | Sets up embedded fonts the way installed fonts are, so their letters stay cached. | **#16** |
+
+With Fix #1 on, the tested books kept their exact layout and pixels. With hinting kept, they take the letter widths installed fonts use, which can move a letter by a pixel.
+
 The [technical notes](ABOUT.md) explain each defect and its cause. The [device fixtures and test guide](test/fixtures/README.md) provide public-domain books for comparing the results yourself.
 
 ## What is `optimizeLegibility`?
@@ -167,6 +175,7 @@ When you update the mod, any keys added by the new version are appended to your 
 | `ntf_skip_parse_layout` | `1` | Fix #13: skip the layout WebKit does mid-parse and then discards. |
 | `ntf_smallcaps` | `1` | Fix #14: use the reading font's own small caps for `font-variant: small-caps`. |
 | `ntf_fast_epub_delivery` | `1` | Fix #15: remove the fixed 100 ms pauses between local EPUB chunks. |
+| `ntf_embedded_glyph_cache` | `1` | Fix #16: keep the letters of book-embedded fonts cached between page turns. |
 | `ntf_more_spacing` | `0` | Replace Kobo's 15 line-spacing choices with 24 closer ones, from `0.80` to `1.50`. |
 | `ntf_log` | `0` | Verbose logging to `nickel-type-fix.log`. Problems are logged either way. |
 

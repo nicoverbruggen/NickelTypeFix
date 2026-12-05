@@ -18,8 +18,10 @@
 //      located by prologue signature in the stripped libQtWebKit   [ntf_skip_parse_layout]
 //  14. Real small caps     — detour QTextEngine::fontEngine and re-shape small caps runs with the
 //      font's own smcp glyphs and kerning, inside the fix 12 shaper detour (libQtGui)   [ntf_smallcaps]
+//  16. Embedded-font glyphs — create book-embedded font engines with the glyph format installed
+//      fonts use, so their glyph cache survives each paint (libkobo)   [ntf_embedded_glyph_cache]
 //
-// Cause + fix for each is documented in ABOUT.md. Fixes 1, 2, and 6–9 use NickelHook PLT hooks;
+// Cause + fix for each is documented in ABOUT.md. Fixes 1, 2, 6–9 and 16 use NickelHook PLT hooks;
 // fixes 3–5 patch stripped device libs in memory (locate lib -> position-independent pattern-scan
 // -> bounded permission change -> write -> verify -> flush icache -> restore permissions). On first
 // install (no config file yet) this mod also removes the superseded standalone mods (NickelHintFix,
@@ -71,6 +73,7 @@
 #include "shape_cache.h"
 #include "vertical_font.h"
 #include "epub_delivery.h"
+#include "embedded_font.h"
 #include "detour.h"
 #include "small_caps.h"
 #include "font_dropdown.h"
@@ -201,6 +204,14 @@ ntf_fast_epub_delivery:1
 # fixes. 0 = off.
 ntf_smallcaps:1
 
+# Fix 16 - embedded-font glyph cache: a book that embeds its own fonts draws them through a font
+# engine set up differently from your installed fonts. Measuring the text and drawing it then use
+# two glyph formats, and each overwrites the other's cached copy, so every page turn rasterizes
+# every letter again. This sets those engines up the way installed fonts already are, so page turns
+# in such books get faster. With Fix 1 off, letter widths follow installed fonts, which can move a
+# letter by a pixel. 0 = off.
+ntf_embedded_glyph_cache:1
+
 
 
 # Verbose logging to nickel-type-fix.log. Off by default: a healthy boot logs only the startup table.
@@ -234,6 +245,7 @@ extern "C" const ntf_config_key_t ntf_config_keys[] = {
     { "ntf_skip_parse_layout",  "1", "Fix 13 - skip the layout WebKit does mid-parse and discards, so long chapters open faster" },
     { "ntf_fast_epub_delivery", "1", "Fix 15 - deliver local EPUB chunks without the fixed 100 ms pause" },
     { "ntf_smallcaps",          "1", "Fix 14 - use the reading font's own small caps for font-variant: small-caps" },
+    { "ntf_embedded_glyph_cache", "1", "Fix 16 - keep the glyphs of book-embedded fonts cached between page turns" },
     { "ntf_more_spacing",       "0", "replace Kobo's 15 line-spacing choices with 24 closer ones (0.80 to 1.50)" },
     { "ntf_log",                "0", "verbose per-fix log to nickel-type-fix.log; off by default" },
     { NULL, NULL, NULL },
@@ -1717,6 +1729,32 @@ int _ntf_addApplicationFont(const QString *fileName) {
     }
 }
 
+// ================= FIX 16: embedded-font glyph cache (libkobo / QFontEngineFT::init) =================
+// WebKit loads each @font-face font with QRawFont(fontData). Kobo's QBasicFontDatabase::fontEngine
+// for font data initialises its QFontEngineFT with init(faceId, true, Format_None, fontData); the
+// engine for an installed font passes Format_A8. With Format_None, the painter caches A8 bitmaps,
+// while recalcAdvances, which runs for each text run on each paint, accepts only Format_Mono and
+// reloads each glyph metrics-only. loadGlyph keeps one entry per glyph, so the two overwrite each
+// other and every paint loads every glyph twice. Clones made by QRawFont::setPixelSize inherit the
+// format, so the engine creation is the only call to change. The libkobo PLT call is hooked; it is
+// the same QByteArray overload that installed fonts reach with Format_A8, which passes unchanged.
+// FaceId is not trivially copyable, so the ABI passes it by address.
+static bool (*real_ftInitFromData)(void *self, void *faceId, bool antialias,
+                                   QFontEngine::GlyphFormat format, const QByteArray &fontData) = nullptr;
+
+static bool ntf_embedded_glyph_cache() { return ntf_global_config_bool("ntf_embedded_glyph_cache", true); }
+
+extern "C" __attribute__((visibility("default")))
+bool _ntf_ftInitFromData(void *self, void *faceId, bool antialias, QFontEngine::GlyphFormat format,
+                         const QByteArray &fontData) {
+    if (!real_ftInitFromData) return false;
+    const QFontEngine::GlyphFormat used = ntf_embedded_font_format(
+        ntf_enabled() && ntf_embedded_glyph_cache(), antialias, format);
+    if (used != format)
+        NTF_DBG("Embedded-font glyph cache: a book font (%d bytes) keeps its glyphs cached.", fontData.size());
+    return real_ftInitFromData(self, faceId, antialias, used, fontData);
+}
+
 // FIX 12: Nickel sets the selected label through this Qt import before menu cleanup.
 // The controller's fontFamilyChanged slot can bypass its PLT entry, so hook the text here.
 extern "C" __attribute__((visibility("default")))
@@ -2656,6 +2694,11 @@ static struct nh_hook NickelTypeFixHooks[] = {
     { .sym = "_ZN13QFontDatabase18addApplicationFontERK7QString", .sym_new = "_ntf_addApplicationFont",
       .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(real_addApplicationFont), .desc = "fix 7: strip cpsp per font at load", .optional = true },
     //nb hook libnickel 4.21.15015 * _ZN13QFontDatabase18addApplicationFontERK7QString
+    // FIX 16 — embedded-font glyph cache: libkobo's own PLT call that creates a font engine from
+    // font data. Installed fonts reach the same import with Format_A8 and pass through unchanged.
+    { .sym = "_ZN13QFontEngineFT4initEN11QFontEngine6FaceIdEbNS0_11GlyphFormatERK10QByteArray", .sym_new = "_ntf_ftInitFromData",
+      .lib = NTF_LIBKOBO, .out = nh_symoutptr(real_ftInitFromData), .desc = "fix 16: cache glyphs of book-embedded fonts", .optional = true },
+    //nb hook libkobo 4.21.15015 * _ZN13QFontEngineFT4initEN11QFontEngine6FaceIdEbNS0_11GlyphFormatERK10QByteArray
     { .sym = "_ZN33ReadingMenuFontSettingsController16adjustFontFamilyERK7QString", .sym_new = "_ntf_adjustFontFamily",
       .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(real_adjustFontFamily), .desc = "fix 12: refresh the font preview after font reload", .optional = true },
     //nb hook libnickel 4.21.15015 * _ZN33ReadingMenuFontSettingsController16adjustFontFamilyERK7QString
@@ -2882,6 +2925,8 @@ static void ntf_log_unavailable_fixes() {
         NTF_LOG("Note: the EPUB delivery fix could not attach completely on this firmware, so the original chunk delays remain active.");
     if ((ntf_center_images() || ntf_dropcap_fix()) && !ntf_page_inspection_ready())
         NTF_LOG("Note: the page-inspection fixes could not attach completely on this firmware, so they are sitting out (other fixes are unaffected).");
+    if (ntf_embedded_glyph_cache() && !real_ftInitFromData)
+        NTF_LOG("Note: the embedded-font glyph cache fix could not attach on this firmware, so it is sitting out (other fixes are unaffected).");
 }
 
 static void ntf_log_fix_row(const char *name, bool configured, bool attached) {
@@ -2919,6 +2964,7 @@ static void ntf_log_fix_statuses(ntf_hint_marker_state_t marker) {
     ntf_log_fix_row("Small caps", ntf_smallcaps(), ntf_smallcaps_status.installed);
     ntf_log_fix_row("Mid-parse layout", ntf_skip_parse_layout(),
         ntf_parse_layout_ready && real_kbrb_startChapterLoad);
+    ntf_log_fix_row("Embedded-font glyph cache", ntf_embedded_glyph_cache(), real_ftInitFromData);
     ntf_log_fix_row("24 line-spacing values", ntf_more_spacing(),
         real_lineHeightScalars);
 }

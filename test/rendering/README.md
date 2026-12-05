@@ -22,6 +22,7 @@ CI runs the same command in its `ARM rendering regressions` job. It builds a loc
 | Line preparation | Changed wrapping, line metrics, cursor positions, or pixels after skipping preparation of ready lines. Checks mixed directions, combining marks, ligatures, tabs, and fallback guards for unshaped text and inline objects. |
 | EPUB delivery | Unrelated worker timers reaching the thread guard, missing warnings for matching EPUB timers on the wrong thread, reading chapter state from a worker, changing unrelated timers or timers outside a chapter load, synchronous delivery, callbacks running out of order, or calling a destroyed reply. |
 | Small caps | Wrong small-cap glyph IDs, an unexpanded `ffi` ligature, a scaled font engine, changed line metrics, changed ordinary text or a font without `smcp`, or a cache replay that changes the result. |
+| Embedded-font glyph cache | A font loaded from data, as WebKit loads a book's font, that reloads or replaces any glyph on a repeated paint; a changed format for installed or monochrome fonts; or glyphs, positions, or pixels that differ from the same font installed. Runs at three sizes. The stock engine must reload every distinct glyph on each repaint, so the test fails if the runtime stops reproducing the defect. |
 | Small-caps font cache | Refusing a new face after 32 entries, evicting a recently used entry, releasing a record still held by a render, retaining an unused evicted record, or changing the result when revisiting a font. Uses 65 distinct face identities with one real font's tables. |
 
 The Qt tests run once with old HarfBuzz and once with HarfBuzz NG. The shaping test installs the production shaper and font-engine detours on the runtime's actual Qt functions. It includes the production cache and small-caps sources so it can disable recording, count calls through the original trampoline, and check mapping buffers directly, without adding diagnostics to the shipped mod. The small-caps glyph expectation comes from names in the pinned Vollkorn font's `post` table, independently of the mod's GSUB parser.
@@ -47,6 +48,10 @@ Two test-only adjustments are needed for this old Qt build:
 
 The container supplies a pinned Debian ARM C runtime while keeping the toolchain's Qt libraries. The CPU is explicitly `cortex-a9`. The command uses an amd64 container because the compiler image is amd64, including on Apple Silicon.
 
+## Embedded-font routing
+
+The toolchain's platform plugin contains its own `QBasicFontDatabase` and `QFontEngineFT`, like Kobo's `libkobo.so`, and calls `QFontEngineFT::init` and `QFontEngineFT::loadGlyph` through its PLT. The embedded-font test program defines both symbols and is linked with `-rdynamic`, so the plugin's PLT calls resolve to the test first, as libkobo's call reaches the mod through NickelHook on the device. The test applies the production format rule and calls the plugin's original.
+
 ## Limits
 
-The Qt runtime uses FreeType, not Kobo's iType backend. These tests verify the production repair and shaping code but do not execute Nickel's PLT hook routing, its font reload controller, or the complete kepub reader. Firmware anchor checks verify instruction signatures without executing those patches. The container therefore does not replace device checks for hook integration, WebKit chapter loading, pagination, or display refresh behavior.
+The Qt runtime uses FreeType, not Kobo's iType backend. These tests verify the production repair and shaping code but do not execute Nickel's PLT hook routing, its font reload controller, or the complete kepub reader. The embedded-font test counts glyph loads, not iType's rasterization cost. Firmware anchor checks verify instruction signatures without executing those patches. The container therefore does not replace device checks for hook integration, WebKit chapter loading, pagination, or display refresh behavior.
