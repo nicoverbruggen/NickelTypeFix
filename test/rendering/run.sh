@@ -33,6 +33,9 @@ compile_qt "$repo/test/rendering/shaping_test.cc" "$repo/src/detour.cc" \
     -o "$work/shaping"
 compile_qt "$repo/test/rendering/vertical_font_test.cc" -o "$work/vertical-font"
 compile_qt "$repo/test/rendering/epub_delivery_test.cc" -o "$work/epub-delivery"
+compile_qt "$repo/test/rendering/font_registration_test.cc" -o "$work/font-registration"
+# Export the test's QFontEngineFT definitions so the platform plugin's PLT calls reach them.
+compile_qt "$repo/test/rendering/embedded_font_test.cc" -rdynamic -o "$work/embedded-font"
 "$cxx" -std=c++11 -mthumb -Wall -Wextra -Werror "$repo/test/detour/detour_test.cc" -o "$work/detour"
 printf '%s\n' 'void nh_log(const char *fmt, ...);' > "$work/NickelHook.h"
 "$cc" -std=gnu11 -mthumb -Wall -Wextra -Werror -pthread -I"$work" \
@@ -50,6 +53,7 @@ run_arm() {
 run_arm "$work/detour"
 run_arm "$work/logging"
 run_arm "$work/epub-delivery"
+run_arm "$work/font-registration" "$fonts"
 for shaper in ng old; do
     export QT_HARFBUZZ="$shaper"
     run_arm "$work/vertical-font" "$fonts/Vollkorn-Regular.ttf"
@@ -57,4 +61,5 @@ for shaper in ng old; do
     run_arm "$work/shaping" "$fonts" cache
     run_arm "$work/shaping" "$fonts" small-caps
     run_arm "$work/shaping" "$fonts" line-layout
+    run_arm "$work/embedded-font" "$fonts"
 done

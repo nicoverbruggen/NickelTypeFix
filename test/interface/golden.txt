@@ -4,11 +4,13 @@ _ntf_addApplicationFont
 _ntf_adjustFontFamily
 _ntf_cwv_setViewportSize
 _ntf_cwv_setWritingDirection
+_ntf_ftInitFromData
 _ntf_kbrb_loadFinished
 _ntf_kbrb_startChapterLoad
 _ntf_kepubReaderCtor
 _ntf_kepubReaderDtor
 _ntf_lineHeightScalars
+_ntf_loadFont
 _ntf_qp_drawGlyphRun
 _ntf_qtimer_singleShotImpl
 _ntf_qwf_render
@@ -17,6 +19,7 @@ _ntf_qws_setAttribute
 _ntf_qws_setFontFamily
 _ntf_rawHasVerticalGlyphs
 _ntf_rawSubstituteVertical
+_ntf_removeApplicationFont
 _ntf_setText
 _ntf_wk_scheduleRelayout
 _ntf_wv_addCssToHtml
@@ -32,6 +35,7 @@ _ZN10WebkitView12addCssToHtmlE7QString
 _ZN10WebkitView14setCurrentPageEi
 _ZN10WebkitView16sortRectsByStartER7QVectorI5QRectE16WritingDirection
 _ZN10WebkitView32evaluateJavaScriptWithBrokennessE7QString
+_ZN11FontManager8loadFontERK7QStringS2_
 _ZN11QFontEngine15pluginInterfaceE
 _ZN11QTextEngine9shapeLineERK11QScriptLine
 _ZN12QWebSettings12setAttributeENS_12WebAttributeEb
@@ -40,6 +44,8 @@ _ZN12QWebSettings20setUserStyleSheetUrlERK4QUrl
 _ZN13CustomWebView15setViewportSizeE5QSize
 _ZN13CustomWebView19setWritingDirectionE16WritingDirection
 _ZN13QFontDatabase18addApplicationFontERK7QString
+_ZN13QFontDatabase21removeApplicationFontERK7QString
+_ZN13QFontEngineFT4initEN11QFontEngine6FaceIdEbNS0_11GlyphFormatERK10QByteArray
 _ZN15KepubBookReader12addCssToHtmlE7QString
 _ZN15KepubBookReader12pageStyleCssEb
 _ZN15KepubBookReaderC1EP11PluginStateP7QWidget
@@ -73,9 +79,11 @@ libQtWebKit.so.4
 ntf_center_images = '1'
 ntf_cpsp_fix = '1'
 ntf_dropcap_fix = '1'
+ntf_embedded_glyph_cache = '1'
 ntf_enabled = '1'
 ntf_fast_epub_delivery = '1'
 ntf_fast_shaping = '1'
+ntf_font_load_once = '1'
 ntf_hinting_allowlist = ''
 ntf_justify_kospan = '1'
 ntf_justify_punct = '1'
@@ -94,9 +102,11 @@ ntf_vertfix = '1'
 ntf_center_images = '1'
 ntf_cpsp_fix = '1'
 ntf_dropcap_fix = '1'
+ntf_embedded_glyph_cache = '1'
 ntf_enabled = '1'
 ntf_fast_epub_delivery = '1'
 ntf_fast_shaping = '1'
+ntf_font_load_once = '1'
 ntf_hinting_allowlist = ''
 ntf_justify_kospan = '1'
 ntf_justify_punct = '1'
@@ -115,5 +125,5 @@ ntf_vertfix = '1'
 none
 
 [long string literals]
-count  332
-sha256 3379a52271811f1986147cb3ec66d376f44adf2a2ea402486446774e1676f2fa
+count  353
+sha256 bdc57672f93dfcc90ef545f9076dfe0c95768671ad1ada5f9d1bd59f4270c83f
