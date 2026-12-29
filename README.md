@@ -1,5 +1,10 @@
 # NickelTypeFix
 
+> [!WARNING]
+> [NickelFix](https://github.com/nicoverbruggen/NickelFix) has superseded NickelTypeFix. You should use it instead. This repository remains as an archive.
+
+---
+
 NickelTypeFix fixes text rendering on Kobo eReaders and reduces the work needed to open long chapters. It is a [NickelHook](https://github.com/pgaskin/NickelHook) mod for the Qt 5 reader in Kobo firmware 4.x.
 
 Each fix has a configuration switch. Missing hooks or incompatible code patterns disable the affected fixes. See [Safety](#safety) for the checks and their limits.
